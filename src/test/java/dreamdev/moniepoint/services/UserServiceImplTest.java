@@ -1,66 +1,79 @@
 package dreamdev.moniepoint.services;
 
 import dreamdev.moniepoint.data.repositories.UserRepository;
-import dreamdev.moniepoint.data.repositories.UserRepositoryDeleted;
-import dreamdev.moniepoint.dtos.requests.UserRegisterationRequest;
+import dreamdev.moniepoint.dtos.requests.UserRegistrationRequest;
+import dreamdev.moniepoint.exceptions.DuplicateUserException;
+import dreamdev.moniepoint.exceptions.InvalidLoginDetailsException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@SpringBootTest
 public class UserServiceImplTest {
-    UserService userService;
-    UserRepository userRepository;
+    @Autowired
+    private UserService userService;
+    private UserRegistrationRequest registrationRequest;
+    @Autowired
+    private UserRepository userRepository;
     @BeforeEach
     public void setUp(){
-        userService = new UserServiceImpl();
-//        userRepository = new UserRepositoryDeleted();
         userRepository.deleteAll();
+        registrationRequest = new UserRegistrationRequest();
+        registrationRequest.setEmail("email");
+        registrationRequest.setFirstName("John");
+        registrationRequest.setLastName("Doe");
+        registrationRequest.setPassword("password");
+
     }
 
-//    @Test
-//    public void register_successTest(){
-//        assertEquals(0L, userRepository.count());
-//        String result = userService.register("John", "Doe", "", "password");
-//        assertEquals(1L, userRepository.count());
-//    }
-  @Test
-    public void registerTwice_successTest(){
+    @Test
+    public void register_successTest(){
         assertEquals(0L, userRepository.count());
-      UserRegisterationRequest   registerationRequest = new UserRegisterationRequest();
-      registerationRequest.setEmail("email");
-      registerationRequest.setFirstName("John");
-      registerationRequest.setLastName("Doe");
-      registerationRequest.setPassword("password");
-        String result = userService.register(registerationRequest);
-        userService.register(registerationRequest);
-        assertEquals(2L, userRepository.count());
+        userService.register(registrationRequest);
+        assertEquals(1L, userRepository.count());
+    }
+  @Test
+    public void registerTwiceWithSameEmail_throwExceptionTest(){
+        assertEquals(0L, userRepository.count());
+        userService.register(registrationRequest);
+        assertThrows(DuplicateUserException.class, ()-> userService.register(registrationRequest));
+        assertEquals(1L, userRepository.count());
     }
 
     @Test
     public void loginRegisterUser_userIsLoggedInTest(){
-        UserRegisterationRequest   registerationRequest = new UserRegisterationRequest();
-        registerationRequest.setEmail("email");
-        registerationRequest.setFirstName("John");
-        registerationRequest.setLastName("Doe");
-        registerationRequest.setPassword("password");
-        String result = userService.register(registerationRequest);
+        userService.register(registrationRequest);
         userService.login("email", "password");
         assertTrue(userRepository.findByEmail("email").get().isLoggedIn());
     }
+
+    @Test
+    public void loginUnregisteredUser_throwExceptionTest(){
+       assertThrows(InvalidLoginDetailsException.class, ()-> userService.login("email", "password"));
+    }
+
+    @Test
+    public void loginWithWrongPassword_throwExceptionTest(){
+        userService.register(registrationRequest);
+       assertThrows(InvalidLoginDetailsException.class, ()-> userService.login("email", "wrong_password"));
+        assertFalse(userRepository.findByEmail("email").get().isLoggedIn());
+    }
+
     @Test
     public void loginRegisteredUser_logoutUser_userIsLoggedOutTest(){
-        UserRegisterationRequest   registerationRequest = new UserRegisterationRequest();
-        registerationRequest.setEmail("email");
-        registerationRequest.setFirstName("John");
-        registerationRequest.setLastName("Doe");
-        registerationRequest.setPassword("password");
-
-        String result = userService.register(registerationRequest);
+        userService.register(registrationRequest);
         userService.login("email", "password");
         assertTrue(userRepository.findByEmail("email").get().isLoggedIn());
         userService.logout("email");
         assertFalse(userRepository.findByEmail("email").get().isLoggedIn());
+    }
+
+    @Test
+    public void logoutUnregisteredUser_ThrowsExceptionTest(){
+        assertThrows(InvalidLoginDetailsException.class, ()-> userService.logout("email"));
     }
 
 }
